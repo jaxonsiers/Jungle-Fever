@@ -118,11 +118,11 @@ func _advance_cycle(distance: float) -> void:
 	_phase = fposmod(_phase + _phase_step, 1.0)
 
 
-func human(movement: Vector3, delta: float, free_arms: bool, swing := 0.0) -> void:
+func human(movement: Vector3, delta: float, free_arms: bool, swing := 0.0, slide := 0.0) -> void:
 	if skeleton == null:
 		return
 	var speed := _sample(movement, delta)
-	var idle := _step_distance == 0.0 and _blend < 0.0001 and swing == 0.0
+	var idle := _step_distance == 0.0 and _blend < 0.0001 and swing == 0.0 and slide == 0.0
 	human_body_changed = not (idle and _idle_human_pose and free_arms == _idle_free_arms)
 	_idle_human_pose = idle
 	_idle_free_arms = free_arms
@@ -160,6 +160,11 @@ func human(movement: Vector3, delta: float, free_arms: bool, swing := 0.0) -> vo
 		_targets[i] = step
 		_foot_bases[i] = sole
 		lower_hips = maxf(lower_hips, _height_deficit(leg, step))
+	if slide > 0:
+		for i in range(2):
+			var boot := Vector3(-0.16, 0.15, -0.64) if i == 0 else Vector3(0.18, 0.15, 0.23)
+			_targets[i] = _targets[i].lerp(boot, slide)
+		lower_hips = lerpf(lower_hips, 0.44, slide)
 	shift(&"Hips", hip - Vector3.UP * lower_hips)
 	_sample_limbs(HUMAN_LEGS)
 	for i: int in range(HUMAN_LEGS.size()):

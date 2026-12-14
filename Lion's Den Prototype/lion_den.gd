@@ -30,6 +30,13 @@ const MODULE_MOUNTS := {
 }
 const FIRST_POSITIONS: Array[Vector3] = [Vector3(1.7, 0, -1.15), Vector3(-2.35, 0, 0.55)]
 
+var mode := "story"
+var profile := ConfigFile.new()
+var rush_time := 0.0
+var rush_done := false
+var roar_wait := 0.0
+var clue := false
+var clue_marker: Label3D
 var phase := Phase.FEED
 var fed: Array[bool] = [false, false, false]
 var stage := DenSet.new()
@@ -78,6 +85,16 @@ func _ready() -> void:
 	workbench.closed.connect(_leave_workbench)
 	guardian.interact_requested.connect(_interact)
 	guardian.vine_requested.connect(_queue_vine)
+	clue_marker = Art.marker(stage, stage.scrap.position + Vector3.UP, "Torn note", Color("#7feaff"))
+	clue_marker.hide()
+	profile.load("user://jungle.cfg")
+	if mode == "story":
+		if profile.has_section("story"):
+			profile.erase_section("story")
+			profile.save("user://jungle.cfg")
+	else:
+		_skip_intro()
+	guardian.armor.equipment_changed.connect(func(_id: StringName) -> void: _save_break())
 	_update_hud()
 
 
@@ -90,8 +107,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_retry_checkpoint()
 	elif event.is_action_pressed("armor") and _at_workbench():
 		guardian.open_armor_menu()
-	elif phase in [Phase.COMPLETE, Phase.VICTORY] and event.is_action_pressed("next_round"):
-		round_number += 1
+	elif event.is_action_pressed("armor") and _in_fight() and roar_wait <= 0:
+		_roar()
+	elif phase in [Phase.COMPLETE, Phase.VICTORY] and event.is_action_pressed("next_round") and not rush_done:
+		round_number += 10 if mode == "rush" else 1
 		_drops_given = 0
 		_checkpoint_position = guardian.position
 		_start_round_one()
@@ -100,6 +119,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if workbench.is_open() or guardian.armor.is_open():
 		return
+	roar_wait = maxf(0, roar_wait - delta)
+	if mode == "rush" and _in_fight():
+		rush_time += delta
 	_caption_left = maxf(_caption_left - delta, 0.0)
 	_shot_cooldown = maxf(_shot_cooldown - delta, 0.0)
 	if _fire_queued:
@@ -117,6 +139,14 @@ func _physics_process(delta: float) -> void:
 
 func _interact() -> void:
 	if workbench.is_open() or guardian.armor.is_open():
+		return
+	if clue_marker.visible and _within(stage.scrap.position):
+		clue = true
+		stage.scrap.hide()
+		clue_marker.hide()
+		sound.play_cue("feed")
+		_say("Transfer order 01   /   Cub alive. Follow the three blue waves to the Underwater Cave.   — M.V.", 9)
+		_save_break()
 		return
 	if _at_workbench():
 		_fire_queued = false
@@ -145,6 +175,7 @@ func _interact() -> void:
 				stage.cupboard.hide()
 				stage.target_marker.show()
 				guardian.equip_prop(stage.rusty_gun)
+				guardian.position = Vector3(0.1, 0, -12.65)
 				guardian.face_point(stage.target.global_position)
 				_say("I stashed this here after a poacher dropped it on the last hunt.", 5.4)
 		Phase.FIRST_FIGHT:
@@ -154,11 +185,12 @@ func _interact() -> void:
 
 
 func _at_workbench() -> bool:
-	return phase in [Phase.RETURN, Phase.COMPLETE, Phase.VICTORY] and _within(DenSet.WORKBENCH_SPOT)
+	return mode != "rush" and phase in [Phase.RETURN, Phase.COMPLETE, Phase.VICTORY] and _within(DenSet.WORKBENCH_SPOT)
 
 
 func _leave_workbench() -> void:
 	guardian.input_enabled = true
+	_save_break()
 
 
 func _feed(index: int) -> void:
@@ -208,7 +240,7 @@ func _witness() -> void:
 	_face(driver, taken_lion.position)
 	taken_lion.freeze_motion()
 	sound.play_cue("crack")
-	_say("[A sharp crack. One lion falls still.]", 2.35)
+	_say("[A sharp crack. The cub is asleep!]", 2.35)
 	var fall := create_tween().set_parallel().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	fall.tween_property(taken_lion, "rotation:z", PI * 0.47, 0.32)
 	fall.tween_property(taken_lion, "position:y", 0.22, 0.32)
@@ -228,7 +260,7 @@ func _witness() -> void:
 	driver.hide()
 	stage.scrap.show()
 	sound.play_cue("engine")
-	_say("The driver takes the lion. The other two stay behind.", 2.45)
+	_say("The driver takes the cub. The other two stay behind.", 2.45)
 	var leave := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	leave.tween_property(stage.truck, "position:x", 23.0, 1.65)
@@ -242,6 +274,8 @@ func _witness() -> void:
 	_face(stage.poachers[2], stage.lions[0].position)
 	stage.truck.hide()
 	await get_tree().create_timer(0.60).timeout
+	guardian.position = Vector3(0.8, 0, -13.0)
+	guardian.face_point(CUPBOARD_SPOT)
 	guardian.camera.make_current()
 	guardian.input_enabled = true
 	stage.cupboard.show()
@@ -373,6 +407,8 @@ func _ray(from: Vector3, to: Vector3, mask := 13, excluded: Array[RID] = []) -> 
 
 
 func _drop_upgrade(at: Vector3) -> void:
+	if mode == "rush":
+		return
 	var limit := 1 if phase == Phase.FIRST_FIGHT else 2
 	if _drops_given >= limit:
 		return
@@ -387,6 +423,7 @@ func _drop_upgrade(at: Vector3) -> void:
 
 func _collect_upgrade(id: StringName) -> void:
 	if upgrades.unlock(id):
+		_save_break()
 		sound.play_cue("feed")
 		_say("Recovered %s. Use the workbench between rounds." % upgrades.get_part(id)["name"], 4.0)
 
@@ -444,6 +481,7 @@ func _bring_backup() -> void:
 
 func _start_round_one() -> void:
 	phase = Phase.ROUND_ONE
+	roar_wait = 0
 	_checkpoint = phase
 	guardian_hp = 100
 	shelter_integrity = 100
@@ -506,12 +544,25 @@ func _advance_fight(delta: float) -> void:
 
 
 func _clear_round() -> void:
+	if mode == "rush":
+		phase = Phase.COMPLETE
+		if round_number == 30:
+			rush_done = true
+			var best := minf(rush_time, float(profile.get_value("records", "rush", INF)))
+			profile.set_value("records", "rush", best)
+			profile.save("user://jungle.cfg")
+			_say("Boss Rush cleared in %.2f s     /     Best %.2f s" % [rush_time, best], 15)
+		return
+	if mode == "story" and not clue:
+		clue_marker.show()
 	if round_number == RoundBook.CAMPAIGN_ROUNDS:
 		phase = Phase.VICTORY
+		_save_break()
 		_say("The siege is over. Both lions are safe.", 8.0)
 		return
 	phase = Phase.COMPLETE
 	var earned := guardian.armor.unlock_next()
+	_save_break()
 	if not earned.is_empty():
 		_say("New guardian protection is available at the workbench.", 6.0)
 	elif not loot.pending_parts().is_empty():
@@ -642,7 +693,18 @@ func _update_hud() -> void:
 			if _checkpoint == Phase.ROUND_ONE:
 				round_detail = "%s  ·  %s" % [_round_counter, _round_title]
 			prompt = "E  ·  Retry this fight"
-	stage.bench_marker.visible = phase in [Phase.RETURN, Phase.COMPLETE, Phase.VICTORY]
+	if mode == "rush":
+		round_detail = "Boss Rush   ·   %d / 3   ·   %.1f s" % [round_number / 10, rush_time]
+		if phase == Phase.COMPLETE:
+			prompt = "M  ·  Return to menu" if rush_done else "Enter  ·  Next boss"
+			objective = "Boss Rush complete" if rush_done else "Encounter cleared"
+	elif clue_marker.visible and phase in [Phase.COMPLETE, Phase.VICTORY]:
+		objective = "Read the note by the pass"
+		if _within(stage.scrap.position):
+			prompt = "E   ·   Read the torn note"
+	if _in_fight():
+		round_detail += "   ·   Q Roar " + ("ready" if roar_wait <= 0 else "%d s" % ceili(roar_wait))
+	stage.bench_marker.visible = mode != "rush" and phase in [Phase.RETURN, Phase.COMPLETE, Phase.VICTORY]
 	if _at_workbench():
 		prompt = "E  ·  Vine gun upgrades     Q  ·  Armor"
 		if phase == Phase.COMPLETE:
@@ -672,3 +734,59 @@ func _update_boss_hud() -> void:
 	elif status.is_empty() and _boss.shield_hp > 0:
 		status = "Front guard · %d" % _boss.shield_hp
 	hud.update_boss(_boss.display_name(), _boss.hp, _boss.max_hp, status)
+
+
+func _skip_intro() -> void:
+	for marker in stage.bowl_markers:
+		marker.hide()
+	stage.lions[2].hide()
+	stage.bag_marker.hide()
+	stage.secure_shelter()
+	guardian.equip_prop(stage.rusty_gun)
+	guardian.position = Vector3(-3, 0.1, 1)
+	guardian.face_point(Vector3(10, 1, 6))
+	_checkpoint_position = guardian.position
+	if mode == "resume":
+		round_number = int(profile.get_value("story", "round", 1))
+		upgrades.restore(profile.get_value("story", "parts", {}))
+		for i in range(mini(5, round_number)):
+			guardian.armor.unlock_next()
+		guardian.armor.equip(profile.get_value("story", "armor", &""))
+		clue = profile.get_value("story", "clue", false)
+		stage.scrap.visible = not clue
+		clue_marker.visible = not clue
+		for item in profile.get_value("story", "drops", []):
+			loot.scatter(item, Vector3(-2, 0, 0))
+		mode = "story"
+		phase = Phase.COMPLETE
+		stage.extend_trail(round_number)
+		_round_title = RoundBook.info(round_number)["title"]
+		return
+	if mode == "rush":
+		round_number = 10
+		for id in [&"twin_weave", &"barbed_shoot", &"fastroot_grip", &"deepgrain_knot"]:
+			upgrades.unlock(id)
+			upgrades.equip(id)
+	_start_round_one()
+
+
+func _save_break() -> void:
+	if mode != "story" or phase not in [Phase.COMPLETE, Phase.VICTORY]:
+		return
+	profile.set_value("story", "round", round_number)
+	profile.set_value("story", "parts", upgrades.serialize())
+	profile.set_value("story", "armor", guardian.armor.equipped_id)
+	profile.set_value("story", "clue", clue)
+	profile.set_value("story", "drops", loot.pending_parts())
+	if profile.save("user://jungle.cfg") != OK:
+		_say("Could not save this checkpoint.", 5)
+
+
+func _roar() -> void:
+	roar_wait = 9.0
+	sound.play_cue("pull")
+	_effects.splash(guardian.position, 6.0, _shot_profile["visual"])
+	for enemy in fight:
+		if enemy.hp > 0 and guardian.position.distance_to(enemy.position) <= 6:
+			enemy.apply_vine_slow(2.5, 0.18)
+	_say("Lion roar   ·   Nearby poachers slowed", 1.5)

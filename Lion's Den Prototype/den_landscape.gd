@@ -29,8 +29,8 @@ void fragment() {
 	float lightness = 0.22 + 0.57 * broad + 0.16 * middle + 0.11 * grain;
 	vec3 color = mix(shade_ink.rgb, base_ink.rgb, lightness);
 	if (floor_surface) {
-		float edge = smoothstep(4.4, 11.2, abs(p.x) + 4.0 * broad);
-		float forest_floor = smoothstep(4.0, 11.5, abs(p.z - 1.0) + 2.0 * middle);
+		float edge = smoothstep(2.7, 9.2, abs(p.x) + 4.0 * broad);
+		float forest_floor = smoothstep(2.3, 10.0, abs(p.z - 1.0) + 2.0 * middle);
 		float ditch = smoothstep(0.8, 3.0, abs(p.z - 6.1 - (p.x - 9.0) * 0.15));
 		float growth = clamp((edge + forest_floor) * 0.82 + broad * 0.53, 0.0, 1.0);
 		growth *= 0.32 + 0.68 * ditch;
@@ -39,7 +39,7 @@ void fragment() {
 		vec3 normal_world = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		float upward = max(0.0, normal_world.y);
 		float moss = smoothstep(0.44, 0.83, broad * 0.56 + upward * 0.48 + middle * 0.1);
-		color *= 0.88 + 0.08 * layer + 0.12 * grain;
+		color *= 0.88 + 0.03 * layer + 0.12 * grain;
 		color = mix(color, moss_ink.rgb * (0.49 + 0.56 * broad), moss * 0.80);
 	}
 	float den_depth = smoothstep(4.45, 6.85, -p.z) *
@@ -84,7 +84,7 @@ func build() -> void:
 	var strata := Shader.new()
 	strata.code = STRATA
 	_rock_material = _stone_material(strata, Color("#716650"), Color("#423d32"), LIP)
-	var soil := _stone_material(strata, Color("#a88a60"), DIRT, Color("#555e3e"))
+	var soil := _stone_material(strata, Color("#a88a60"), DIRT, Color("#386338"))
 	soil.set_shader_parameter("floor_surface", true)
 	var slab := BoxMesh.new()
 	slab.size = Vector3(84, 0.5, 72)
@@ -202,8 +202,16 @@ func _landscape_plants() -> void:
 		Vector3(13.9, 0, 17.4), Vector3(15.3, 0, 23.6), Vector3(6.1, 0, 25.6),
 		Vector3(-1.2, 0, 25.4), Vector3(-8.3, 0, 25.8),
 	]
+	for i in range(17):
+		forest.append(Vector3(i * 1.75 - 14, 0, -19 - i % 4))
 	for i: int in range(forest.size()):
 		_tree(forest[i], _rng.randf_range(5.5, 8.4), i)
+	for i in range(180):
+		var side := 1 if i % 2 else -1
+		var edge := Vector3(side * _rng.randf_range(8.8, 11.8), 0, _rng.randf_range(-4, 10))
+		if side == 1 and edge.z > 4 and edge.z < 9:
+			continue
+		_tuft(_foliage_surface, edge, _rng.randf_range(0.3, 1.04), i)
 	for i: int in range(82):
 		var at: Vector3
 		if i < 28:

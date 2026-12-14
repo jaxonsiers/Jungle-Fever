@@ -16,6 +16,10 @@ const WEAPON_GRIP := Vector3(-0.245, -0.105, 0.015)
 const WEAPON_FOREGRIP := Vector3(0.0, -0.060, -0.075)
 const WEAPON_MUZZLE := Vector3(0.48, 0.051, 0)
 
+var slide_pose := 0.0
+var slide_left := 0.0
+var dash_wait := 0.0
+var slide_dir := Vector2.ZERO
 var camera: Camera3D
 var input_enabled := true
 var armor := Armor.new()
@@ -87,13 +91,27 @@ func _physics_process(delta: float) -> void:
 		movement = Input.get_vector("move_left", "move_right", "move_front", "move_back")
 	var heading := _yaw.basis * Vector3(movement.x, 0.0, movement.y)
 	var target := Vector2(heading.x, heading.z) * WALK_SPEED * armor.movement_multiplier()
+	dash_wait = maxf(0, dash_wait - delta)
+	slide_left = maxf(0, slide_left - delta)
+	if can_move and Input.is_key_pressed(KEY_SHIFT):
+		target *= 1.55
+	if can_move and is_on_floor():
+		if Input.is_action_just_pressed("ui_accept"):
+			velocity.y = 6.3
+		elif Input.is_physical_key_pressed(KEY_C) and dash_wait == 0 and target.length() > 0:
+			slide_dir = target.normalized()
+			dash_wait = 1.1
+			slide_left = 0.38
+	if slide_left > 0:
+		target = slide_dir * (7.0 + 13.0 * slide_left)
+	slide_pose = move_toward(slide_pose, 1.0 if slide_left > 0 else 0.0, delta * 9)
 	var acceleration := ACCELERATION if target.length_squared() > 0.01 else BRAKE
 	var planar := Vector2(velocity.x, velocity.z).move_toward(target, acceleration * delta)
 	if not can_move:
 		planar = Vector2.ZERO
 	velocity.x = planar.x
 	velocity.z = planar.y
-	if not is_on_floor():
+	if not is_on_floor() or velocity.y > 0:
 		velocity.y -= 19.0 * delta
 	else:
 		velocity.y = -0.1
@@ -113,7 +131,7 @@ func _physics_process(delta: float) -> void:
 	elif heading.length_squared() > 0.01:
 		var direction := atan2(-heading.x, -heading.z)
 		_model.rotation.y = lerp_angle(_model.rotation.y, direction, minf(delta * 13.0, 1.0))
-	_motion.human(global_position - before, delta, _gun == null)
+	_motion.human(global_position - before, delta, _gun == null, 0.0, slide_pose)
 	_shot_kick = move_toward(_shot_kick, 0.0, delta * 6.7)
 	if _gun != null and (_motion.human_body_changed or _grip_pitch != _pitch.rotation.x or _grip_kick != _shot_kick):
 		_hold_weapon()
@@ -137,6 +155,7 @@ func _process(delta: float) -> void:
 	if offset.length_squared() > 0.09:
 		offset = Vector3.ZERO
 	var boom := CAMERA_BOOM * (minf(allowed, _camera_distance) / CAMERA_REACH)
+	_model.visible = boom.length() > 0.86
 	camera.position = boom + _pitch.global_basis.inverse() * offset
 
 

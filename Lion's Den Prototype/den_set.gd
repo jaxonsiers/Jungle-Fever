@@ -50,7 +50,7 @@ var _shelter_motion: Tween
 
 
 func _ready() -> void:
-	_light()
+	light_scene(self)
 	_terrain()
 	_feeding_area()
 	_keeper_room()
@@ -58,9 +58,9 @@ func _ready() -> void:
 	_warm_backup_pool()
 
 
-func _light() -> void:
+static func light_scene(root: Node3D) -> void:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#82979c")
+	sky_material.sky_top_color = Color("#408eac")
 	sky_material.sky_horizon_color = Color("#d9caa0")
 	sky_material.ground_bottom_color = Color("#42483a")
 	sky_material.ground_horizon_color = Color("#d9caa0")
@@ -71,24 +71,24 @@ func _light() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#c7d8d2")
-	environment.ambient_light_energy = 0.57
+	environment.ambient_light_energy = 0.69
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("#819584")
-	environment.fog_density = 0.007
+	environment.fog_light_color = Color("#75a895")
+	environment.fog_density = 0.004
 	var world_environment := WorldEnvironment.new()
 	world_environment.environment = environment
-	add_child(world_environment)
+	root.add_child(world_environment)
 
 	var sunlight := DirectionalLight3D.new()
 	sunlight.rotation_degrees = Vector3(-39, 17, 0)
 	sunlight.light_color = Color("#ffe3bc")
-	sunlight.light_energy = 0.84
+	sunlight.light_energy = 0.96
 	sunlight.shadow_enabled = true
 	sunlight.shadow_bias = 0.14
 	sunlight.shadow_normal_bias = 1.8
 	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sunlight.directional_shadow_max_distance = 23.0
-	add_child(sunlight)
+	root.add_child(sunlight)
 
 
 func _terrain() -> void:
@@ -116,7 +116,7 @@ func _feeding_area() -> void:
 		bowl.rotation.y = index * 0.86
 		Art.cylinder(self, bowl.position + Vector3.UP * 0.069, 0.34, 0.017, Color("#857761"))
 		bowls.append(bowl)
-		bowl_markers.append(Art.marker(self, bowl.position + Vector3.UP * 0.78, "Feed lion", GOLD))
+		bowl_markers.append(Art.marker(self, bowl.position + Vector3.UP * 0.78, "•", GOLD))
 	_build_shelter()
 	dirt = Node3D.new()
 	dirt.position = Vector3(0.75, 0.14, -4.40)

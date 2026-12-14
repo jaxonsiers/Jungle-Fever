@@ -146,12 +146,12 @@ func update_hud(
 	_reticle.visible = armed and not peeking
 	_controls.visible = not peeking
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		_controls.text = "Click window to aim     WASD  Move     E  Interact     F  Fire vine     R  Restart" if armed else \
-			"Click window to look     WASD  Move     E  Interact     R  Restart"
+		_controls.text = "Click to aim    WASD Move    Shift Sprint    C Slide    Space Jump    E Use    F Vine    M Menu" if armed else \
+			"Click to look    WASD Move    Shift Sprint    C Slide    Space Jump    E Use    M Menu"
 	elif armed:
-		_controls.text = "WASD  Move     Mouse  Aim     Click or F  Fire vine     E  Interact     Esc  Release mouse     R  Restart"
+		_controls.text = "WASD Move    Shift Sprint    C Slide    Space Jump    E Use    Click Vine    Q Roar    Esc Mouse    M Menu"
 	else:
-		_controls.text = "WASD  Move     Mouse  Look     E  Interact     Esc  Release mouse     R  Restart"
+		_controls.text = "WASD Move    Shift Sprint    C Slide    Space Jump    E Use    Esc Mouse    M Menu"
 
 
 func update_fight(show_panel: bool, health: int, integrity: int, closed: bool, threatened: bool) -> void:

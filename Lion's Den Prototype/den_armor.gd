@@ -8,11 +8,11 @@ const Art = preload("res://den_art.gd")
 const STYLE_IDS: Array[StringName] = [&"leafweave", &"vinebound", &"barkplate", &"stonebloom", &"canopy"]
 const GEAR := {
 	&"leafweave": {
-		"name": "Leafweave Mantle", "protection": 10, "mobility": 104,
+		"name": "Leafweave Mantle", "protection": 10, "mobility": 119,
 		"accent": Color("#96ae63"), "detail": "Layers of spring leaves over a soft traveling wrap.",
 	},
 	&"vinebound": {
-		"name": "Vinebound Vest", "protection": 16, "mobility": 100,
+		"name": "Vinebound Vest", "protection": 16, "mobility": 112,
 		"accent": Color("#bdab6f"), "detail": "Reed padding held by a cross-weave of flexible vines.",
 	},
 	&"barkplate": {
